@@ -34,6 +34,9 @@
 #include "game/level_names.h"
 #include "game/toy_images.h"
 #include "localization.h"
+#ifdef SWAPFORCE_NATIVE_X_RENDERER
+#include "native_x_renderer_swapforce.h"
+#endif
 #include "portal_rex/achievements_ui.h"
 #include "portal_rex/discord_presence.h"
 #include "portal_rex/portal_menu.h"
@@ -114,6 +117,13 @@ class SwapforcerecompApp : public rex::ReXApp {
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
+#if REX_PLATFORM_ANDROID
+    // The console's scene size (the larger one needs D3D12's 4096-tile EDRAM; the menu's smaller
+    // sizes are for the frame rate), and larger menus for a 6" screen (the owner's wish,
+    // 2026-11-29). Before the EDRAM default below, which reads scene_size.
+    SetDefaultIfUnset("scene_size", "");
+    SetDefaultIfUnset("menu_scale", "1.15");
+#endif
     // "Fenstergröße: Automatisch" in fullscreen: the screen's size for this start, so an ultrawide
     // screen gets the wider picture by itself (UltrawideActive below reads `resolution`).
     skylanders::ResolutionFromScreenIfAutomatic();
@@ -159,6 +169,21 @@ class SwapforcerecompApp : public rex::ReXApp {
     // docs/STATUS.md). "Off" in the menu is interval 2, the game's own, so it stays off.
     SetDefault("present_interval", "1");
     SetDefault("frame_rate_limit", "60");
+#ifdef SWAPFORCE_NATIVE_X_RENDERER
+    // NativeXRenderer draws the game from the command processor's registers (register mode): the
+    // default whenever it is turned on.
+    SetDefaultIfUnset("native_x_renderer_cp", "true");
+#if REX_PLATFORM_ANDROID
+    // The game's own resolution, as the Xenos path draws it (NativeXRenderer's default is the largest
+    // the screen takes: 1.5 on a 1920x1080 display, the native renderer then slower than the emulated one).
+    SetDefaultIfUnset("native_x_renderer_resolution_scale", "1");
+#endif
+#endif
+#if REX_PLATFORM_ANDROID
+    // 1280x720 as on the console: "Automatic" takes the screen's size (1920x1080 on the Ayn Thor),
+    // which a phone GPU can't hold.
+    SetDefaultIfUnset("resolution", "1280x720");
+#endif
     // The final picture sharpened (the menu's "Quality" preset) unless the settings file
     // or the command line sets present_effect (the owner asked for the best picture by default,
     // 2026-10-21). resolution_scale, the preset's other half, belongs to the GPU plugin, which
@@ -203,6 +228,13 @@ class SwapforcerecompApp : public rex::ReXApp {
   }
 
   void OnPostSetup() override {
+#ifdef SWAPFORCE_NATIVE_X_RENDERER
+    // NativeXRenderer (experimental, src/native_x_renderer_swapforce.cpp): before the guest starts; its hooks are
+    // pass-throughs until --native_x_renderer is on.
+    native_x_renderer::Initialize(swapforcerecomp::NativeXRendererProfile(),
+                                  runtime() ? runtime()->graphics_system() : nullptr, window(),
+                                  runtime() ? runtime()->cache_root() : std::filesystem::path());
+#endif
     // One figure folder for every game (Documents\Skylanders\Figures), like the real figures next
     // to the portal; the first start copies this game's old per-game folder into it.
     skylanders::InstallPortal(skylanders::SharedFiguresDir(user_data_root()));

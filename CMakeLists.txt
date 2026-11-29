@@ -79,11 +79,20 @@ set(SWAPFORCERECOMP_SOURCES
 
 if(WIN32)
     add_executable(swapforcerecompiled WIN32 ${SWAPFORCERECOMP_SOURCES})
+elseif(ANDROID)
+    # Android: the game is libmain.so, which SDL's SDLActivity loads and runs (SDL_main).
+    add_library(swapforcerecompiled SHARED ${SWAPFORCERECOMP_SOURCES})
+    set_target_properties(swapforcerecompiled PROPERTIES OUTPUT_NAME main)
 else()
     add_executable(swapforcerecompiled ${SWAPFORCERECOMP_SOURCES})
 endif()
 
 rexglue_setup_target(swapforcerecompiled GPU_PLUGINS xenos)
+if(ANDROID AND TARGET swapforcerecompiled_recomp)
+    # The NDK turns on -fstack-protector-strong and _FORTIFY_SOURCE for everything; in the
+    # recompiled game code (huge functions with local buffers) the checks cost time on every call.
+    target_compile_options(swapforcerecompiled_recomp PRIVATE -fno-stack-protector -U_FORTIFY_SOURCE)
+endif()
 
 # The developer kit (a separate private repository, tsapZ/SkylandersDevKit): level loading and
 # level sweeps for test runs. Built only into a developer build folder (a local
@@ -108,6 +117,16 @@ endif()
 
 target_link_libraries(swapforcerecompiled PRIVATE skylanders_portal_rex skylanders_alchemy)
 # The exe's icon: the game's logo from the owner's disc (rom/nxeart), made at build time (#61).
+# NativeXRenderer (experimental): draws the game's D3D calls natively instead of emulating Xenos. Off unless
+# SWAPFORCE_NATIVE_X_RENDERER_DIR points at a checkout of it; the game side is src/native_x_renderer_swapforce.cpp.
+set(SWAPFORCE_NATIVE_X_RENDERER_DIR "" CACHE PATH "A NativeXRenderer checkout to build in (empty: none)")
+if(SWAPFORCE_NATIVE_X_RENDERER_DIR)
+    add_subdirectory("${SWAPFORCE_NATIVE_X_RENDERER_DIR}" "${CMAKE_BINARY_DIR}/native_x_renderer")
+    target_sources(swapforcerecompiled PRIVATE src/native_x_renderer_swapforce.cpp)
+    target_compile_definitions(swapforcerecompiled PRIVATE SWAPFORCE_NATIVE_X_RENDERER=1)
+    target_link_libraries(swapforcerecompiled PRIVATE native_x_renderer)
+    native_x_renderer_copy_runtime(swapforcerecompiled)
+endif()
 skylanders_game_icon(swapforcerecompiled "${CMAKE_CURRENT_SOURCE_DIR}/rom")
 
 # --- Pinned game executable -------------------------------------------------

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include <rex/cvar.h>
+#include <rex/platform.h>
 
 #include "portal_rex/achievements_ui.h"
 #include "portal_rex/button_prompts.h"
@@ -96,6 +97,21 @@ Setting PresetSetting() {
 
 SettingsPage GraphicsPage() {
   SettingsPage page{"Graphics", "Grafik", {}};
+#if REX_PLATFORM_ANDROID
+  // Handhelds and tablets: no presets or resolution multiples (1x is all a phone GPU manages; the
+  // 3D picture size below is the knob), and the frame rate here instead of a page of its own: the
+  // PC's VSync, render path, graphics card and interface rows don't exist on Android
+  // (SSARecomp-Android's and GiantsRecomp-Android's settings_pages.cpp).
+  (void)PresetSetting;
+  page.settings.push_back(
+      {"frame_rate_limit", "Frame rate", "Bildrate",
+       "30: as on the console.\n"
+       "60: only for strong devices; the game keeps its normal speed either way.",
+       "30: wie auf der Konsole.\n"
+       "60: nur f\xC3\xBCr starke Ger\xC3\xA4te; das Spiel l\xC3\xA4uft so oder so normal "
+       "schnell.",
+       {{"30", "30 (as on the console)", "30 (wie auf der Konsole)"}, {"60", "60", "60"}}});
+#else
   page.settings.push_back(PresetSetting());
   page.settings.push_back(
       {"resolution_scale", "Internal resolution", "Interne Aufl\xC3\xB6sung",
@@ -114,6 +130,7 @@ SettingsPage GraphicsPage() {
         {"2", "2x (1440p)", "2x (1440p)"},
         {"3", "3x (4K)", "3x (4K)"},
         {"4", "4x", "4x"}}});
+#endif
   Setting scene{"scene_size", "Native 3D picture",
                 "Natives 3D-Bild",
                 "Draws the 3D scene at the screen's size instead of a smaller one.\n"
@@ -132,8 +149,99 @@ SettingsPage GraphicsPage() {
                 "Kostet bei 2x etwa ein F\xC3\xBCnftel der Bildrate, bei 1x fast nichts. Die Voreinstellung Leistung schaltet es aus. Braucht D3D12.",
                 {{"", "Off (1040x620)", "Aus (1040x620)"},
                  {"1280x720", "Native (720p)", "Nativ (720p)"}}};
+#if REX_PLATFORM_ANDROID
+  // Smaller scenes for the frame rate (the larger one needs D3D12's 4096-tile EDRAM).
+  scene.en = "3D picture size";
+  scene.de = "Gr\xC3\xB6\xC3\x9F" "e des 3D-Bilds";
+  scene.help_en =
+      "The size the 3D scene is drawn at. Smaller is softer but much faster.\n"
+      "Performance: 520x312, half the console\'s.\n"
+      "Balanced: 656x392.\n"
+      "Sharp: 832x496.\n"
+      "Original: 1040x620 as on the Xbox 360.";
+  scene.help_de =
+      "In welcher Gr\xC3\xB6\xC3\x9F" "e die 3D-Szene gezeichnet wird. Kleiner ist weicher, aber "
+      "viel schneller.\n"
+      "Leistung: 520x312, die halbe der Konsole.\n"
+      "Ausgewogen: 656x392.\n"
+      "Scharf: 832x496.\n"
+      "Original: 1040x620 wie auf der Xbox 360.";
+  scene.options = {{"520x312", "Performance (520x312)", "Leistung (520x312)"},
+                   {"656x392", "Balanced (656x392)", "Ausgewogen (656x392)"},
+                   {"832x496", "Sharp (832x496)", "Scharf (832x496)"},
+                   {"", "Original (1040x620)", "Original (1040x620)"}};
+#endif
   scene.restart = true;
   page.settings.push_back(scene);
+#ifdef SWAPFORCE_NATIVE_X_RENDERER
+  // NativeXRenderer: the game's Direct3D drawn natively instead of the Xbox 360's GPU emulated.
+  Setting renderer;
+  renderer.cvar = "native_x_renderer";
+  renderer.en = "Native renderer (experimental)";
+  renderer.de = "Nativer Renderer (experimentell)";
+  renderer.help_en =
+      "Off: the Xbox 360\'s graphics chip is emulated.\n"
+      "On: the game\'s drawing is done directly on this device\'s GPU.\n"
+      "\n"
+      "EXPERIMENTAL: some scenes may look wrong.";
+  renderer.help_de =
+      "Aus: Der Grafikchip der Xbox 360 wird nachgebildet.\n"
+      "An: Das Spiel zeichnet direkt mit der Grafik dieses Ger\xC3\xA4ts.\n"
+      "\n"
+      "EXPERIMENTELL: Manche Szenen k\xC3\xB6nnen falsch aussehen.";
+  renderer.restart = true;
+  page.settings.push_back(renderer);
+#endif
+#if REX_PLATFORM_ANDROID
+  // Frame generation (Lossless Scaling, the presenter's lsfg integration): needs the player's own
+  // Lossless.dll in the app's files folder.
+  Setting frame_gen;
+  frame_gen.cvar = "frame_generation";
+  frame_gen.en = "Frame generation (very experimental)";
+  frame_gen.de = "Frame Generation (sehr experimentell)";
+  frame_gen.help_en =
+      "VERY EXPERIMENTAL, hardly tested.\n"
+      "Lossless Scaling Frame Generation: a computed frame between every two real ones, so 30 "
+      "FPS look like 60. Costs some GPU time and adds a little input delay.\n"
+      "\n"
+      "Needs Lossless.dll from your own Lossless Scaling (Steam), imported on the app's setup "
+      "screen (long press on the app icon -> Game files).";
+  frame_gen.help_de =
+      "SEHR EXPERIMENTELL, kaum getestet.\n"
+      "Lossless Scaling Frame Generation: ein berechnetes Bild zwischen je zwei echten, so wirken "
+      "30 FPS wie 60. Kostet etwas Grafikleistung und ein wenig Eingabeverz" "\xC3\xB6" "gerung.\n"
+      "\n"
+      "Braucht Lossless.dll aus deinem eigenen Lossless Scaling (Steam), importiert im "
+      "Einrichtungsbildschirm der App (lange auf das App-Symbol dr\xC3\xBC" "cken -> "
+      "Spieldateien).";
+  frame_gen.options = {{"0", "Off", "Aus"}, {"2", "2x", "2x"}};
+  frame_gen.restart = true;  // the display's present mode changes with it
+  page.settings.push_back(frame_gen);
+
+  // The Vulkan driver (rexglue vulkan_instance.cpp vulkan_driver_choice; the app passes the
+  // bundled and the imported driver's paths, SSAActivity.java).
+  Setting driver;
+  driver.cvar = "vulkan_driver_choice";
+  driver.en = "Graphics driver";
+  driver.de = "Grafiktreiber";
+  driver.help_en =
+      "Which Vulkan driver draws the game.\n"
+      "Bundled: Mesa Turnip T30 (Mr. Purple), tested on a Snapdragon 8s Gen 3: right and the "
+      "fastest.\n"
+      "Own: a driver imported on the setup screen. Untested.\n"
+      "System: the device's driver. On Adreno it draws the 3D scene wrong.";
+  driver.help_de =
+      "Welcher Vulkan-Treiber das Spiel zeichnet.\n"
+      "Mitgeliefert: Mesa Turnip T30 (Mr. Purple), getestet auf einem Snapdragon 8s Gen 3: "
+      "richtig und am schnellsten.\n"
+      "Eigener: ein im Einrichtungsbildschirm importierter Treiber. Ungetestet.\n"
+      "System: der Treiber des Ger\xC3\xA4ts. Auf Adreno zeichnet er die 3D-Szene falsch.";
+  driver.options = {{"bundled", "Bundled (Turnip T30)", "Mitgeliefert (Turnip T30)"},
+                    {"custom", "Own (imported)", "Eigener (importiert)"},
+                    {"system", "System", "System"}};
+  driver.restart = true;
+  page.settings.push_back(driver);
+#endif
   page.settings.push_back(
       {"present_effect", "Sharpening", "Sch\xC3\xA4rfe",
        "How the finished picture is scaled to your window.\n"
@@ -193,7 +301,12 @@ SettingsPage GraphicsPage() {
        "\n"
        "Kostet etwa 1 % Bildrate.",
        {{"0", "Off", "Aus"}, {"3", "4x", "4x"}, {"4", "8x", "8x"}, {"5", "16x", "16x"}}});
+#if !REX_PLATFORM_ANDROID
+  // Not on Android: the texture pack's folder is a PC one.
   page.settings.push_back(skylanders::HdTexturesSetting());  // the pack's on / off (all six games)
+#endif
+#if !REX_PLATFORM_ANDROID
+  // Not on Android: FXAA darkens the picture there too.
   page.settings.push_back(
       {"fxaa_follow_resolution_scale", "Game's edge smoothing, sharp", "Kantengl\xC3\xA4ttung des "
        "Spiels, scharf",
@@ -219,6 +332,7 @@ SettingsPage GraphicsPage() {
        "(bekannter Fehler).",
        {{"none", "Off", "Aus"}, {"fxaa", "FXAA", "FXAA"}, {"fxaa_extreme", "FXAA strong",
                                                          "FXAA stark"}}});
+#endif
   page.settings.push_back(
       {"bloom_strength", "Glow (bloom)", "Leuchten (Bloom)",
        "The soft glow the game puts around bright areas and lights.\n"
@@ -250,6 +364,8 @@ SettingsPage GraphicsPage() {
        "\n"
        "Kostet nichts.",
        {{"0", "Off", "Aus"}, {"0.5", "Half", "Halb"}, {"1", "As in the game", "Wie im Spiel"}}});
+#if !REX_PLATFORM_ANDROID
+  // Window rows: an Android app is always fullscreen at the screen's size.
   Setting fullscreen{"fullscreen", "Fullscreen", "Vollbild",
                      "Starts the game in fullscreen or in a window.",
                      "Startet das Spiel im Vollbild oder im Fenster."};
@@ -285,6 +401,15 @@ SettingsPage GraphicsPage() {
        "Aus: auf die Fensterbreite gestreckt.\n"
        "\n"
        "Wenn das an ist, l\xC3\xA4sst die Abdunklung im Pausenmen\xC3\xBC rechts einen Streifen frei."});
+#else
+  // Small screens (a 6" handheld at 1080p): the menus larger (skylanders-portal menu_draw.cpp).
+  page.settings.push_back(
+      {"menu_scale", "Menu size", "Men\xC3\xBCgr\xC3\xB6\xC3\x9F" "e",
+       "How big these menus and their text are (settings, portal and player menu).",
+       "Wie gro\xC3\x9F diese Men\xC3\xBCs und ihre Texte sind (Einstellungen, Portal- und "
+       "Spieler-Men\xC3\xBC).",
+       {{"1", "Normal", "Normal"}, {"1.15", "Large", "Gro\xC3\x9F"}, {"1.3", "Very large", "Sehr gro\xC3\x9F"}}});
+#endif
   return page;
 }
 
@@ -406,7 +531,9 @@ SettingsPage GamePage() {
        {{"0", "As in the game", "Wie im Spiel"}, {"1.5", "Short", "Kurz"}}});
   page.settings.push_back(skylanders::MovieSkipSetting());
   page.settings.push_back(skylanders::AchievementsSetting());
-  page.settings.push_back(skylanders::DiscordPresenceSetting());
+#if !REX_PLATFORM_ANDROID
+  page.settings.push_back(skylanders::DiscordPresenceSetting());  // the Discord PC client only
+#endif
   // Spiel beenden / neu starten: a controller alone can't press Alt+F4.
   skylanders::AddQuitSettings(page);
   return page;
@@ -437,6 +564,23 @@ SettingsPage PortalPage() {
                 {"software", "Virtual (menu only)", "Virtuell (nur Men\xC3\xBC)"},
                 {"usb", "Real USB portal only", "Nur echtes USB-Portal"},
                 {"none", "None", "Keins"}}};
+#if REX_PLATFORM_ANDROID
+  // No USB portal on Android yet (no USB permission flow): the menu's figures or none.
+  mode.help_en =
+      "Where the figures come from.\n"
+      "Virtual: the portal menu (the Portal button) puts figures on.\n"
+      "None: no portal at all.\n"
+      "\n"
+      "A real Portal of Power over USB isn't supported on Android yet.";
+  mode.help_de =
+      "Woher die Figuren kommen.\n"
+      "Virtuell: Das Portal-Men\xC3\xBC (die Portal-Taste) stellt Figuren auf.\n"
+      "Keins: gar kein Portal.\n"
+      "\n"
+      "Ein echtes Portal of Power per USB geht auf Android noch nicht.";
+  mode.options = {{"software", "Virtual (menu)", "Virtuell (Men\xC3\xBC)"},
+                  {"none", "None", "Keins"}};
+#endif
   mode.restart = true;
   page.settings.push_back(mode);
   page.settings.push_back(
@@ -534,6 +678,7 @@ SettingsPage ControlsPage() {
       {{"back+rb", "Back+RB", "Back+RB"}, {"back+x", "Back+X", "Back+X"}}));
   // No "Aus" here (it was until 2026-10-23): with it a controller could no longer open this
   // menu, nor its Erfolge or Spiel beenden.
+#if !REX_PLATFORM_ANDROID
   page.settings.push_back(
       {"mnk_mode", "Keyboard and mouse", "Tastatur und Maus",
        "Play with the keyboard as a controller.", "Mit der Tastatur als Controller spielen."});
@@ -545,6 +690,40 @@ SettingsPage ControlsPage() {
        {"2", "Player 2", "Spieler 2"}}};
   keyboard_player.enabled_by = "mnk_mode";  // greyed while the keyboard is off
   page.settings.push_back(keyboard_player);
+#else
+  // The on-screen controls (rexglue touch_input_driver.cpp; drawn by TouchOverlayView). All
+  // apply at once.
+  page.settings.push_back(
+      {"touch_controls", "On-screen controls", "Bildschirm-Steuerung",
+       "Automatic: shown while no controller is connected.\n"
+       "Always: shown with a controller too.\n"
+       "Menu buttons only: just Menu and Portal, for playing with a controller.\n"
+       "Off: none at all; this menu then opens only with a controller (Back+RB).\n"
+       "\n"
+       "The eye button top left hides them for a moment.",
+       "Automatisch: sichtbar, solange kein Controller verbunden ist.\n"
+       "Immer: auch mit Controller sichtbar.\n"
+       "Nur Men\xC3\xBC-Tasten: nur Men\xC3\xBC und Portal, zum Spielen mit Controller.\n"
+       "Aus: gar keine; dieses Men\xC3\xBC \xC3\xB6" "ffnet sich dann nur noch per Controller "
+       "(Back+RB).\n"
+       "\n"
+       "Das Auge oben links blendet sie kurz aus.",
+       {{"auto", "Automatic", "Automatisch"},
+        {"on", "Always", "Immer"},
+        {"menu", "Menu buttons only", "Nur Men\xC3\xBC-Tasten"},
+        {"off", "Off", "Aus"}}});
+  page.settings.push_back(
+      {"touch_controls_opacity", "On-screen controls: opacity", "Bildschirm-Steuerung: Deckkraft",
+       "How see-through the on-screen buttons are.",
+       "Wie durchsichtig die Bildschirm-Tasten sind.",
+       {{"0.25", "Faint", "Schwach"}, {"0.45", "Medium", "Mittel"}, {"0.7", "Strong", "Stark"}}});
+  page.settings.push_back(
+      {"touch_controls_scale", "On-screen controls: size", "Bildschirm-Steuerung: Gr\xC3\xB6\xC3\x9F" "e",
+       "How big the on-screen buttons and the stick are.",
+       "Wie gro\xC3\x9F die Bildschirm-Tasten und der Stick sind.",
+       // Up to 1.2: at 1.4 Y and RB overlap on a 16:10 tablet.
+       {{"0.8", "Small", "Klein"}, {"1", "Medium", "Mittel"}, {"1.2", "Large", "Gro\xC3\x9F"}}});
+#endif
   // PlayStation or Nintendo button prompts where the game's prompt textures are known (skylanders-portal
   // button_prompts.h); nothing for a game without.
   skylanders::AddButtonPromptsSetting(page, "Swap Force");
@@ -592,6 +771,13 @@ SettingsPage ExtrasPage() {
 }
 
 std::vector<SettingsPage> BuildSettingsPages(std::function<void()> open_all_settings) {
+#if REX_PLATFORM_ANDROID
+  // Android: the frame rate is on the graphics page; no mods (a PC folder) and no "All settings"
+  // (the SDK's list is made for a mouse and a keyboard).
+  (void)open_all_settings;
+  (void)FrameRatePage;
+  return {GraphicsPage(), GamePage(), PortalPage(), ControlsPage(), ExtrasPage()};
+#endif
   std::vector<SettingsPage> pages = {GraphicsPage(), FrameRatePage(), GamePage(), PortalPage(),
                                      ControlsPage(), ExtrasPage(), skylanders::ModsPage("swapforce")};
   SettingsPage advanced{"Advanced", "Erweitert", {}};
