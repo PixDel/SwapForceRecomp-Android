@@ -123,6 +123,10 @@ class SwapforcerecompApp : public rex::ReXApp {
     // 2026-11-29). Before the EDRAM default below, which reads scene_size.
     SetDefaultIfUnset("scene_size", "");
     SetDefaultIfUnset("menu_scale", "1.15");
+    // 1280x720 as on the console. Before ResolutionFromScreenIfAutomatic below: "Automatic" in fullscreen
+    // takes the screen's size (1920x1080 on the Ayn Thor, the game then drew its output at 1080p; the
+    // owner's log, 2026-11-29), which a phone GPU can't spare.
+    SetDefaultIfUnset("resolution", "1280x720");
 #endif
     // "Fenstergröße: Automatisch" in fullscreen: the screen's size for this start, so an ultrawide
     // screen gets the wider picture by itself (UltrawideActive below reads `resolution`).
@@ -178,11 +182,6 @@ class SwapforcerecompApp : public rex::ReXApp {
     // the screen takes: 1.5 on a 1920x1080 display, the native renderer then slower than the emulated one).
     SetDefaultIfUnset("native_x_renderer_resolution_scale", "1");
 #endif
-#endif
-#if REX_PLATFORM_ANDROID
-    // 1280x720 as on the console: "Automatic" takes the screen's size (1920x1080 on the Ayn Thor),
-    // which a phone GPU can't hold.
-    SetDefaultIfUnset("resolution", "1280x720");
 #endif
     // The final picture sharpened (the menu's "Quality" preset) unless the settings file
     // or the command line sets present_effect (the owner asked for the best picture by default,
