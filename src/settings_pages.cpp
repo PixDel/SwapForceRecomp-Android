@@ -155,20 +155,20 @@ SettingsPage GraphicsPage() {
   scene.de = "Gr\xC3\xB6\xC3\x9F" "e des 3D-Bilds";
   scene.help_en =
       "The size the 3D scene is drawn at. Smaller is softer but much faster.\n"
-      "Performance: 520x312, half the console\'s.\n"
-      "Balanced: 656x392.\n"
-      "Sharp: 832x496.\n"
+      "Performance: 480x288, half the console\'s.\n"
+      "Balanced: 640x384.\n"
+      "Sharp: 800x480.\n"
       "Original: 1040x620 as on the Xbox 360.";
   scene.help_de =
       "In welcher Gr\xC3\xB6\xC3\x9F" "e die 3D-Szene gezeichnet wird. Kleiner ist weicher, aber "
       "viel schneller.\n"
-      "Leistung: 520x312, die halbe der Konsole.\n"
-      "Ausgewogen: 656x392.\n"
-      "Scharf: 832x496.\n"
+      "Leistung: 480x288, die halbe der Konsole.\n"
+      "Ausgewogen: 640x384.\n"
+      "Scharf: 800x480.\n"
       "Original: 1040x620 wie auf der Xbox 360.";
-  scene.options = {{"520x312", "Performance (520x312)", "Leistung (520x312)"},
-                   {"656x392", "Balanced (656x392)", "Ausgewogen (656x392)"},
-                   {"832x496", "Sharp (832x496)", "Scharf (832x496)"},
+  scene.options = {{"480x288", "Performance (480x288)", "Leistung (480x288)"},
+                   {"640x384", "Balanced (640x384)", "Ausgewogen (640x384)"},
+                   {"800x480", "Sharp (800x480)", "Scharf (800x480)"},
                    {"", "Original (1040x620)", "Original (1040x620)"}};
 #endif
   scene.restart = true;
@@ -723,6 +723,19 @@ SettingsPage ControlsPage() {
        "Wie gro\xC3\x9F die Bildschirm-Tasten und der Stick sind.",
        // Up to 1.2: at 1.4 Y and RB overlap on a 16:10 tablet.
        {{"0.8", "Small", "Klein"}, {"1", "Medium", "Mittel"}, {"1.2", "Large", "Gro\xC3\x9F"}}});
+  // Devices with a second screen (the Ayn Thor): the portal there (SecondScreen.java).
+  Setting second_screen{"second_screen_portal", "Portal on the second screen", "Portal auf dem zweiten Bildschirm",
+                        "For devices with two screens (Ayn Thor): the Skylanders on the second screen. A tap "
+                        "puts one on the portal for player 1, also in the middle of a level.\n"
+                        "\n"
+                        "Your figures keep their progress: each one's newest file is used.",
+                        "F\xC3\xBCr Ger\xC3\xA4te mit zwei Bildschirmen (Ayn Thor): die Skylander auf dem "
+                        "zweiten Bildschirm. Ein Tipp stellt einen f\xC3\xBCr Spieler 1 aufs Portal, auch "
+                        "mitten im Level.\n"
+                        "\n"
+                        "Deine Figuren behalten ihren Fortschritt: Es wird jeweils die neueste Datei benutzt."};
+  second_screen.restart = true;
+  page.settings.push_back(second_screen);
 #endif
   // PlayStation or Nintendo button prompts where the game's prompt textures are known (skylanders-portal
   // button_prompts.h); nothing for a game without.

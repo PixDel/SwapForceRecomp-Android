@@ -60,6 +60,7 @@ set(SWAPFORCERECOMP_SOURCES
     src/game/toy_images.cpp
     src/game/ui_icon.cpp
     src/hooks/difficulty_hook.cpp
+    src/hooks/gpu_wait_hook.cpp
     src/hooks/intro_skip_hook.cpp
     src/hooks/god_mode_hook.cpp
     src/hooks/attribute_cheats_hook.cpp

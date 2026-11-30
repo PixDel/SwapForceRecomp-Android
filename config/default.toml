@@ -313,3 +313,16 @@ labels = [0x8247A890, 0x8247A6FC, 0x8247A710, 0x8247A724, 0x8247A7A0, 0x8247A7D4
 address = 0x825A8284
 name = "MovieEndCheckHook"
 registers = ["r31"]
+
+# The render thread's spin until the GPU has finished every frame (src/hooks/gpu_wait_hook.cpp,
+# gpu_frame_wait): before the test of its "wait" byte.
+[[midasm_hook]]
+address = 0x82515E64
+name = "GpuFrameWaitHook"
+registers = ["r11"]
+
+# The same wait's loop: sleeps between its questions, gpu_frame_lead (src/hooks/gpu_wait_hook.cpp).
+[[midasm_hook]]
+address = 0x82515E80
+name = "GpuFrameWaitSpinHook"
+registers = ["r10"]
