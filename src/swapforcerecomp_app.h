@@ -121,7 +121,9 @@ class SwapforcerecompApp : public rex::ReXApp {
     // The console's scene size (the larger one needs D3D12's 4096-tile EDRAM; the menu's smaller
     // sizes are for the frame rate), and larger menus for a 6" screen (the owner's wish,
     // 2026-11-29). Before the EDRAM default below, which reads scene_size.
-    SetDefaultIfUnset("scene_size", "");
+    // The 3D size a new install starts with: the largest that keeps 60 FPS on the Ayn Thor with the native renderer
+    // (2026-12-01; Swap Force: 800x480 ~52, 640x384 ~59 FPS). The menu changes it; a size already chosen stays.
+    SetDefaultIfUnset("scene_size", "640x384");
     SetDefaultIfUnset("menu_scale", "1.15");
     // Mesa Turnip without tiling (TU_DEBUG=sysmem): the native renderer's many render passes each load and store their
     // targets in the tiled mode, and the GPU was the limit at 99 % of its top clock. Ayn Thor, 2026-12-01: Swap Force
