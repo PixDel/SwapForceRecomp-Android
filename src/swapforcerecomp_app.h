@@ -8,7 +8,10 @@
 #include <windows.h>
 #endif
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -137,9 +140,20 @@ class SwapforcerecompApp : public rex::ReXApp {
     // targets in the tiled mode, and the GPU was the limit at 99 % of its top clock. Ayn Thor, 2026-12-01: Swap Force
     // 27.5 -> 24.4 ms a frame at the original 3D size (tiled throughout: 33.5), Trap Team 25-27 -> 30-32 FPS.
     SetDefaultIfUnset("vulkan_driver_debug", "sysmem");
-    // 1280x720 as on the console. Before ResolutionFromScreenIfAutomatic below: "Automatic" in fullscreen
-    // takes the screen's size (1920x1080 on the Ayn Thor, the game then drew its output at 1080p; the
-    // owner's log, 2026-11-29), which a phone GPU can't spare.
+    // The screen's shape at 720 lines (1280x720 on the Ayn Thor's 16:9, 1600x720 on a 20:9 phone, 1152x720 on a
+    // 16:10 tablet): ultrawide_fov then fills the screen instead of bars. Not its size: "Automatic" in fullscreen
+    // took the screen's 1920x1080 on the Ayn Thor, the game then drew its output at 1080p (the owner's log,
+    // 2026-11-29), which a phone GPU can't spare.
+    if (rex::cvar::GetFlagByName("resolution").empty()) {
+      skylanders::ResolutionFromScreenIfAutomatic();
+      unsigned screen_w = 0, screen_h = 0;
+      if (std::sscanf(rex::cvar::GetFlagByName("resolution").c_str(), "%ux%u", &screen_w, &screen_h) == 2 &&
+          screen_w && screen_h) {
+        const double aspect = double(std::max(screen_w, screen_h)) / double(std::min(screen_w, screen_h));
+        const long width = std::lround(720.0 * aspect / 8.0) * 8;
+        rex::cvar::SetFlagByName("resolution", (std::to_string(width) + "x720").c_str());
+      }
+    }
     SetDefaultIfUnset("resolution", "1280x720");
 #endif
     // "Fenstergröße: Automatisch" in fullscreen: the screen's size for this start, so an ultrawide
