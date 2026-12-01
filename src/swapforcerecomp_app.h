@@ -123,6 +123,10 @@ class SwapforcerecompApp : public rex::ReXApp {
     // 2026-11-29). Before the EDRAM default below, which reads scene_size.
     SetDefaultIfUnset("scene_size", "");
     SetDefaultIfUnset("menu_scale", "1.15");
+    // Mesa Turnip without tiling (TU_DEBUG=sysmem): the native renderer's many render passes each load and store their
+    // targets in the tiled mode, and the GPU was the limit at 99 % of its top clock. Ayn Thor, 2026-12-01: Swap Force
+    // 27.5 -> 24.4 ms a frame at the original 3D size (tiled throughout: 33.5), Trap Team 25-27 -> 30-32 FPS.
+    SetDefaultIfUnset("vulkan_driver_debug", "sysmem");
     // 1280x720 as on the console. Before ResolutionFromScreenIfAutomatic below: "Automatic" in fullscreen
     // takes the screen's size (1920x1080 on the Ayn Thor, the game then drew its output at 1080p; the
     // owner's log, 2026-11-29), which a phone GPU can't spare.
