@@ -3,8 +3,7 @@
 // Swap Force's D3D library has Giants' device layout (GiantsRecomp-Android src/native_x_renderer_giants.cpp): its
 // SetRenderTarget, SetDepthStencilSurface, SetIndices, SetTexture, the shader setters and SetPredication are
 // instruction for instruction Giants' (device offsets included), found by runs/giants/gmatch.py (2026-11-30). Its
-// Resolve takes its arguments in another order (the texture in r8): not hooked, the command processor's resolves
-// are what the register mode uses.
+// Resolve takes its arguments in another order (the texture in r8): hooked for the register mode's notes only (below).
 
 #include "native_x_renderer_swapforce.h"
 
@@ -60,6 +59,30 @@ REX_HOOK_RAW(sub_82F56160) {
   __imp__sub_82F56160(ctx, base);
 }
 
+// Resolve 0x82F63958 (Giants 0x823DED00): (dev, flags, rect, ?, ?, texture, point, ...), the texture in r8 and the
+// destination point in r9 (Giants: r6, r7). The register mode only notes the call (its command buffer range, its
+// callers) for the command processor's copy (D170), without the texture (r6 = 0): its fetch constant, noted ahead of
+// the GPU, would stand for a later copy to the same address in another format (the picture broke, 2026-12-03).
+REX_EXTERN(__imp__sub_82F63958);
+REX_HOOK_RAW(sub_82F63958) {
+  if (!::native_x_renderer::detail::g_hooks_active) [[likely]] {
+    __imp__sub_82F63958(ctx, base);
+    return;
+  }
+  const uint64_t r6 = ctx.r6.u64, r7 = ctx.r7.u64, r8 = ctx.r8.u64, r9 = ctx.r9.u64;
+  ctx.r6.u64 = 0;
+  ctx.r7.u64 = r9;
+  ctx.r8.u64 = 0;
+  ctx.r9.u64 = 0;
+  ::native_x_renderer::detail::Enter(::native_x_renderer::Call::kResolve, ctx, base);
+  ctx.r6.u64 = r6;
+  ctx.r7.u64 = r7;
+  ctx.r8.u64 = r8;
+  ctx.r9.u64 = r9;
+  __imp__sub_82F63958(ctx, base);
+  ::native_x_renderer::detail::Leave(::native_x_renderer::Call::kResolve, ctx, base);
+}
+
 namespace swapforcerecomp {
 
 const native_x_renderer::Profile& NativeXRendererProfile() {
@@ -76,6 +99,15 @@ const native_x_renderer::Profile& NativeXRendererProfile() {
     static const uint64_t kSceneComposite[] = {0x1F82D1B2226A5F6Cull};
     p.scene_composite_pixel_shaders = kSceneComposite;
     p.scene_composite_pixel_shader_count = uint32_t(std::size(kSceneComposite));
+    // DLSS / FSR 3.1 (NXR D171): the main 3D view is the 1040x620 scene (deferred: G-buffer, lights, then the
+    // transparent objects). Its passes all run through the same render graph functions, so the upscale point is the
+    // first copy of the view's size after the lighting's first pass (PS 941A9B14), the lit scene's copy before the
+    // post effects. With another scene_size there is no upscale point (no DLSS or FSR, SMAA as before).
+    static const uint64_t kLighting[] = {0x941A9B1420A608B2ull};
+    p.view_width = 1040;
+    p.view_height = 620;
+    p.upscale_after_pixel_shaders = kLighting;
+    p.upscale_after_pixel_shader_count = uint32_t(std::size(kLighting));
     // Its portrait's mask, drawn into the scene before the composite (black there without the HUD).
     static const uint64_t kHud[] = {0x5472A06499DE3D1Eull};
     p.hud_pixel_shaders = kHud;
