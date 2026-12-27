@@ -56,6 +56,7 @@
 #include "game_art.h"
 #include "guest_memory.h"
 #include "portal/figure_catalog.h"
+#include "portal_rex/menu_draw.h"
 #include "portal_rex/portal_menu.h"
 #include "ui_icon.h"
 
@@ -141,14 +142,13 @@ class ToyImages {
     // The index is complete and no longer changes once indexed_ is set.
     auto toy = toys_.find(id);
     if (toy == toys_.end() || toy->second.part) return std::nullopt;
-    const bool german = Lower(rex::cvar::GetFlagByName("language")) == "german";
+    const bool german = skylanders::menu_draw::GermanText();
     const auto& names = german ? names_de_ : names_en_;
     // Only a name for exactly this figure: a chase variant without its own entry keeps the
     // catalog's more specific name.
-    const std::string& ref = variant ? (FindVariant(toy->second, variant)
-                                            ? FindVariant(toy->second, variant)->ref
-                                            : std::string())
-                                     : toy->second.ref;
+    const Variant* found = FindVariant(toy->second, variant);
+    const bool plain = !variant || (german && !found && IsPlainToy(id, variant));
+    const std::string ref = found ? found->ref : plain ? toy->second.ref : std::string();
     if (auto it = names.find(ref); !ref.empty() && it != names.end()) return it->second;
     return std::nullopt;
   }
@@ -212,6 +212,18 @@ class ToyImages {
     if (started_) return;
     started_ = true;
     thread_ = std::thread([this] { Run(); });
+  }
+
+  // The magic items' toy data lists no variants, the catalog has them by their year (the Battle Hammer is 0x2000): the plain
+  // toy is what the catalog calls the same as the toy's lowest variant (as SuperChargers' port does it).
+  static bool IsPlainToy(uint16_t id, uint16_t variant) {
+    const skylanders::portal::SkylanderInfo *lowest = nullptr, *asked = nullptr;
+    for (const auto& sky : skylanders::portal::AllSkylanders()) {
+      if (sky.id != id) continue;
+      if (!lowest || sky.variant < lowest->variant) lowest = &sky;
+      if (sky.variant == variant) asked = &sky;
+    }
+    return asked && asked->name == lowest->name;
   }
 
   const Variant* FindVariant(const Toy& toy, uint16_t variant) const {
@@ -299,7 +311,11 @@ class ToyImages {
         {"eSG_Spyro2011", 0}, {"eSG_Giants2012", 1}, {"eSG_Shapeshifters2013", 2}};
     static const std::unordered_map<std::string, uint32_t> kDecos = {
         {"Normal", 0}, {"Repose1", 1}, {"AlternateDeco", 2},
-        {"Legendary", 3}, {"Event", 4}, {"Repose2", 5}};
+        {"Legendary", 3}, {"Event", 4}, {"Repose2", 5},
+        // All LightCores (16 toys), and the Glow-in-the-Dark Fright Rider, which has a picture of its own. Missing
+        // until Core of Light #247: they showed the plain toy's picture. The names left out (TreasureHunt2012,
+        // TreasureHunt2013, GlitterSpectrum, StoneStatue) only name the plain toy's material.
+        {"LightDirect", 6}, {"GlowDark", 17}};
     for (size_t i = 0; i < toydata->size(); ++i) {
       std::string name = Lower(toydata->name(i));
       if (!EndsWith(name, ".igx")) continue;

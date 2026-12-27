@@ -18,6 +18,10 @@ endif()
 # Vulkan next to D3D12 (the SDK leaves it off on Windows): gpu_backend = "vulkan" picks it; D3D12
 # stays the default. Measured in the hub at 1440p, scale 2: 87 FPS on Vulkan, 86 on D3D12.
 set(REXGLUE_USE_VULKAN ON CACHE BOOL "Enable Vulkan graphics backend")
+# The SDK's native Vulkan renderer (rexgpu-native.dll, by mitch030504, SDK PR #4) next to the Xenos one, picked with
+# gpu_backend = "native" (F4 > Frame rate > Graphics interface). A normal variable, not the cache: the SDK's
+# option() keeps it (CMP0077), so an older build folder's cached OFF doesn't win.
+set(REXGLUE_BUILD_NATIVE_GPU ON)
 
 # Builds keep no path of the machine they were made on: the source folder is mapped away in
 # __FILE__ (the logs' source locations) and the debug info, for every target here and in the SDK and
@@ -68,12 +72,17 @@ set(SWAPFORCERECOMP_SOURCES
     src/hooks/frame_rate_hook.cpp
     src/hooks/fxaa_scale_hook.cpp
     src/hooks/newsworthy_hook.cpp
+    src/hooks/physics_rest_hook.cpp
     src/hooks/post_effects_hook.cpp
+    src/hooks/save_before_swap_hook.cpp
     src/hooks/scene_size_hook.cpp
+    src/hooks/seller_hook.cpp
     src/hooks/skip_talks_hook.cpp
     src/hooks/stuck_falling_hook.cpp
+    src/hooks/tick_rest_hook.cpp
     src/hooks/ultrawide_hook.cpp
     src/hooks/where_hook.cpp
+    src/hooks/player_place_hook.cpp
     src/localization.cpp
     src/settings_pages.cpp
 )
@@ -88,7 +97,7 @@ else()
     add_executable(swapforcerecompiled ${SWAPFORCERECOMP_SOURCES})
 endif()
 
-rexglue_setup_target(swapforcerecompiled GPU_PLUGINS xenos)
+rexglue_setup_target(swapforcerecompiled GPU_PLUGINS xenos native)
 if(ANDROID AND TARGET swapforcerecompiled_recomp)
     # The NDK turns on -fstack-protector-strong and _FORTIFY_SOURCE for everything; in the
     # recompiled game code (huge functions with local buffers) the checks cost time on every call.

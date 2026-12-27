@@ -50,6 +50,17 @@ longjmp_address = 0x82FFAE90
 0x8302D7A8 = {}
 0x8302D7B8 = {}
 
+# 0x82A919C4 is in the step of the game's own portal driver (sub_82A919A8): fmuls f0,f1,f0 turns the seconds since the last
+# step (f1) into the microseconds all its waiting times count down with. Three commands without an answer in 0.3 s each and
+# it starts the portal over, every toy taken off ("Restarting command protocol." is the text beside it, which is how the
+# function was found). The driver has a thread of its own here, so only a stall is that long. The hook keeps one step at 50 ms or less, so
+# that a wait spans several frames and the answer is read before it ends (Core of Light #316, 8 FPS); shorter steps stay as
+# they are, and nothing but this driver reads the value. skylanders-portal: src/portal_rex/portal_driver_clock.cpp.
+[[midasm_hook]]
+address = 0x82A919C4
+name = "PortalDriverClockHook"
+registers = ["f1"]
+
 # 0x83081EB8 is in BinkOpen (sub_83081CE8), right after it reads the 44-byte Bink header into
 # r1+112 and just before the signature compares (KB2f, KB2g, BIKf..BIKi). Found from the "Not a Bink
 # file." / "Error reading Bink header." string references in that function. src/hooks/
@@ -140,11 +151,13 @@ registers = ["r9", "r11"]
 # intro the game's way (sub_829AA900 sets state 11 and gives the camera back). Found with a write
 # watch on the state field for 11: sub_829AA900 <- sub_829BFA10 <- sub_829BFFF8.
 # src/hooks/figure_intro_hook.cpp shortens f30 to figure_intro_seconds (0, the default, leaves it);
-# f30 is saved by the function and not read after this comparison, f0 is only read.
+# f30 is saved by the function and not read after this comparison, f0 is only read. r29 is the magic
+# moment (r3 at the entry): the hook reads its player (+0x148) and shortens only once that player has a
+# character, else sub_829BFA10 asks for a Skylander again (Core of Light #272).
 [[midasm_hook]]
 address = 0x829C0114
 name = "FigureIntroLengthHook"
-registers = ["f0", "f30"]
+registers = ["f0", "f30", "r29"]
 
 # 0x82A4A828 is CPlayerJumpComponent's per-frame "stuck while falling" check: a falling player who
 # moved less than CPlayerSystemData._stuckFallingDistanceThreshold (+0x5C) since the last frame
@@ -326,3 +339,47 @@ registers = ["r11"]
 address = 0x82515E80
 name = "GpuFrameWaitSpinHook"
 registers = ["r10"]
+
+# The game's clock and two timers add up their time in whole ticks of 1/8192 s and lose what is cut off each frame, which
+# in very slow motion above 60 FPS is all of it: at game speed 0.01 and 120 FPS the game's time stands still (measured
+# 2026-12-16; Core of Light #230: SuperChargers got stuck that way). Each address is the fctiwz that cuts the ticks:
+# 0x82B0E9CC the clock (sub_82B0E7E0, +4 the game time), 0x829B5EDC (sub_829B5E98, +0x128) and 0x829BDBB8 (sub_829BDB18,
+# +0x18) the timers, with the ticks in the first register and the object they go to in the second. Found by the constant
+# (-8192.0 at 0x8210680C) and the sum stored back to the field it was read from. The clock's other cut, 0x82B0E8D4, only
+# runs in the engine's fixed-step mode, which the game doesn't use. src/hooks/tick_rest_hook.cpp keeps the rest for the
+# object's next frame. Safe: the ticks stay a whole number, no function reads the register again before it is written
+# anew, and over a second the sum differs from the game's own by less than one tick per frame.
+[[midasm_hook]]
+address = 0x82B0E9CC
+name = "TickRestHook"
+registers = ["f5", "r31"]
+
+[[midasm_hook]]
+address = 0x829B5EDC
+name = "TickRestHook"
+registers = ["f10", "r31"]
+
+[[midasm_hook]]
+address = 0x829BDBB8
+name = "TickRestHook"
+registers = ["f12", "r31"]
+
+# Havok puts a body to rest by how far it got in every 4th and 16th physics step, and the game does one step per frame:
+# above 30 FPS slowly turning things were stopped (Motleyville's big wheel, Core of Light #256). Both functions that
+# integrate bodies count the steps in the motion's byte +9: sub_82D52CF0 at 0x82D53884 (loaded into r11) and sub_82D53B08
+# at 0x82D54298 (into r10), each a branch target, so the hooks sit on the instruction after the load. The step's info (its
+# start, end and length at +0, +4 and +8) is the functions' r4, kept in r23 and r14 and written nowhere else in them.
+# Found with a write watch on the wheel's angular velocity (2026-12-17). src/hooks/physics_rest_hook.cpp lets the checks
+# run 30 times a second, as on the console. Safe: a skipped step goes where the game's own branch goes after three of four
+# counts (0x82D53A8C, 0x82D544B4), and both loaded registers are written anew there.
+[[midasm_hook]]
+address = 0x82D53888
+name = "PhysicsRestHook"
+registers = ["r23"]
+jump_address_on_true = 0x82D53A8C
+
+[[midasm_hook]]
+address = 0x82D5429C
+name = "PhysicsRestHook"
+registers = ["r14"]
+jump_address_on_true = 0x82D544B4

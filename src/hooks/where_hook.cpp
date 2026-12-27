@@ -14,17 +14,28 @@
 
 #include "hooks/where_hook.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <mutex>
 #include <regex>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <utility>
 
 #include <rex/hook.h>
+#include <rex/logging.h>
 #include <rex/memory/utils.h>
 #include <rex/ppc/context.h>
 
 #include "dev/where.h"
+#include "hooks/seller_hook.h"
+#include "portal_rex/player_places.h"
+#include "portal/vv_save.h"
+#include "portal_rex/portal_menu.h"
+#include "portal_rex/run_rules.h"
 #include "portal_rex/soul_gems.h"
 
 namespace {
@@ -72,16 +83,150 @@ std::string SoulGemOf(std::string_view path) {
   return std::string(name);
 }
 
+// Story levels finished the first time, from the slot saves (Core of Light #71, portal/vv_save.h): a
+// zone's _storyModeHighestDifficulty goes from -1 to the difficulty when its level is finished the
+// first time. Swap Force keeps it in the CZoneInfoSave itself (field 3).
+// Found 2026-11-17 in copies of the owner's saves before and after their first levels; the field names
+// from the game's meta objects (debug kit). Reads only.
+constexpr size_t kFinishedField = 3;
+// The story levels the run spreads the locked Skylanders over (the zones' last path part):
+// the 17 chapters, one zone each (tutorial_a is the start of the first: the owner's save after the
+// tutorial has only tutorial_b finished).
+const std::vector<std::string> kStoryLevels = {
+    "tutorial_b", "ww1", "ww2", "ww3", "ww4", "brn1", "brn2", "brn3", "brn4", "fg1", "fg3", "fg4",
+    "winterkeep02", "verdant1", "outlands01", "outlands02", "finale01",
+};
+// Zones that count when finished but aren't in that list (none in this game).
+const std::vector<std::string> kAlsoLevels = {};
+
+std::filesystem::path g_user_data;  // set before the game runs
+
+// The slot saves: <user data>\<profile>\415608E9\00000001\<slot>\<slot>.xsg (not the options file).
+// Runs on the lib's watcher thread: nothing here may throw (a range-for's ++ on a directory_iterator does when the
+// walk fails), so increment(ec).
+std::vector<std::filesystem::path> SlotFiles() {
+  std::vector<std::filesystem::path> out;
+  std::error_code ec;
+  for (std::filesystem::directory_iterator profile(g_user_data, ec), end; !ec && profile != end;
+       profile.increment(ec)) {
+    std::error_code ec2;
+    for (std::filesystem::directory_iterator slot(profile->path() / "415608E9" / "00000001", ec2), send;
+         !ec2 && slot != send; slot.increment(ec2)) {
+      const std::string name = slot->path().filename().string();
+      if (name.find("OPTIONS") != std::string::npos) continue;
+      const auto file = slot->path() / (name + ".xsg");
+      std::error_code ec3;
+      if (std::filesystem::is_regular_file(file, ec3)) out.push_back(file);
+    }
+  }
+  return out;
+}
+
+// Soul Gems from the slot save (2026-11-18): the game saves the slot right after a pickup (no preview
+// question in this game, so the Soul Gem movies don't come), and the gem is one bit of the slot's
+// collectible trackers (portal/vv_save.h ReadVvTrackerBits): Soul Gem k of the game's SoulGems tracker
+// list (permanent.pak, data\collectibletrackers.igx) is bit 581 + k. Found with two scripted pickups on
+// copies of the owner's save (Wind-Up's gem in brn1: bit 612, place 31; Grilla Drilla's: 587, place 6);
+// the owner's own slot has 605 (place 24, Pop Thorn, from the first level). Places 0-31 are this game's
+// 32 Skylanders with a Soul Gem, in the list's order; the list's later places (the older games'
+// Skylanders) are left out. Reads only.
+constexpr uint32_t kGemFirstBit = 581;
+const std::vector<std::string_view> kGemOrder = {
+    "Aviator", "Cowboy", "FireKnight", "Fireworks", "Fortune", "Freeze",   "Gorilla",    "Magnet",
+    "Miner",   "Ninja",  "Panther",    "Pirate",    "Spyder",  "Statue",   "Stormbird",  "Vampire",
+    "BeeTree", "CatGryphon", "DaBomb", "DuneBug",  "EelGirl", "Fangirl",  "Fryno",      "Lockjaw",
+    "Puffer",  "Reaper", "Scorpion",   "Shaman",    "Sungirl", "Swordfish", "TopsyDerby", "Windup",
+};
+
+bool StoryLevel(const std::string& zone) {
+  return std::find(kStoryLevels.begin(), kStoryLevels.end(), zone) != kStoryLevels.end() ||
+         std::find(kAlsoLevels.begin(), kAlsoLevels.end(), zone) != kAlsoLevels.end();
+}
+
+// The level whose end the game itself has just reported (sub_82A280E8 below), so the save's report of the same end stays quiet.
+std::mutex g_ended_mutex;
+std::string g_ended;
+
+bool JustEnded(const std::string& zone) {
+  std::lock_guard lock(g_ended_mutex);
+  if (g_ended != zone) return false;
+  g_ended.clear();
+  return true;
+}
+
+// The story levels finished between two versions of a slot save, told to the run, and the Soul Gems
+// found between them (the run's names, as the Soul Gem movies give them).
+std::vector<std::string> SaveFinds(std::span<const uint8_t> before, std::span<const uint8_t> after) {
+  for (const std::string& zone : skylanders::portal::VvZonesFinished(before, after, kFinishedField)) {
+    const bool story = StoryLevel(zone);
+    REXLOG_INFO("Level finished (the save): {}{}", zone, story ? "" : " (not a story level)");
+    if (story && !JustEnded(zone)) skylanders::LevelFinished(zone);
+  }
+  std::vector<std::string> gems;
+  for (const uint32_t place :
+       skylanders::portal::VvTrackerBitsNew(before, after, kGemFirstBit, uint32_t(kGemOrder.size()))) {
+    // The movie name's form ("Soul_Gem_<internal>_Mix_360.bk2") so SoulGemOf names it as the movies do.
+    std::string name = SoulGemOf("Soul_Gem_" + std::string(kGemOrder[place]) + "_Mix_360.bk2");
+    REXLOG_INFO("Soul Gem found (the save): {}", name);
+    gems.push_back(std::move(name));
+  }
+  return gems;
+}
+
+// The game's Soul Gem Skylanders and the ones a slot holds, with no side effects, for Core of Light's overview
+// (skylanders-portal CacheSoulGems, CoL #214): the same bits as SaveFinds, against nothing.
+std::string GemName(size_t place) { return SoulGemOf("Soul_Gem_" + std::string(kGemOrder[place]) + "_Mix_360.bk2"); }
+std::vector<std::string> AllGems() {
+  std::vector<std::string> out;
+  for (size_t place = 0; place < kGemOrder.size(); ++place) out.push_back(GemName(place));
+  return out;
+}
+std::optional<std::vector<std::string>> GemsInSave(const std::filesystem::path&, std::span<const uint8_t> slot) {
+  std::vector<std::string> out;
+  for (const uint32_t place :
+       skylanders::portal::VvTrackerBitsNew({}, slot, kGemFirstBit, uint32_t(kGemOrder.size()))) {
+    out.push_back(GemName(place));
+  }
+  return out;
+}
+
 }  // namespace
 
 namespace swapforcerecomp {
 
-void InstallWhere() {
+void InstallWhere(const std::filesystem::path& user_data_root) {
   skylanders::dev::WatchLevelArchives(&LevelOfArchive);
   skylanders::WatchSoulGems(&SoulGemOf);
+  g_user_data = user_data_root;
+  skylanders::run::SetStoryLevels(kStoryLevels);
+  // Core of Light's Soul Gem overview reads this file beside the SDK's achievements\ (CoL #214).
+  skylanders::CacheSoulGems(user_data_root / "soul_gems" / "415608E9.txt", AllGems(), &GemsInSave);
+  skylanders::WatchSoulGemSaves(&SlotFiles, &SaveFinds);
 }
 
 }  // namespace swapforcerecomp
+
+// A level's end, every time (Core of Light #263): the save above only shows a level's first finish, so a run on a save that has
+// the level already never got its reward. sub_82A280E8 is the game's handler for COpenResultsScreenMessage (registered in
+// sub_82A2EF20, the class at 0x831303A4): it makes the results screen's message and sends CLevelCompleteMessage. Found 2026-12-23
+// by who sends that message. Only looks, then the game's own code runs.
+extern "C" void __imp__sub_82A280E8(PPCContext& __restrict ctx, uint8_t* base);
+
+REX_HOOK_RAW(sub_82A280E8) {
+  std::string level = skylanders::dev::CurrentLevel();
+  const bool story = StoryLevel(level);
+  REXLOG_INFO("Level finished: {}{}", level, story ? "" : " (not a story level)");
+  if (story) {
+    skylanders::LevelFinished(level);
+    std::lock_guard lock(g_ended_mutex);
+    g_ended = std::move(level);
+  }
+  __imp__sub_82A280E8(ctx, base);
+}
+
+// The swap wheel over the Skylander (player_place_hook.cpp, Core of Light #280): a point over his head, about his height above
+// the place at his feet.
+constexpr float kOverHead = 150.0f;
 
 extern "C" void __imp__sub_82A4A828(PPCContext& __restrict ctx, uint8_t* base);
 
@@ -93,6 +238,17 @@ REX_HOOK_RAW(sub_82A4A828) {
     if (GuestPointer(entity)) {
       skylanders::dev::ReportPlayerFrame(component, LoadFloat(base, entity + 40), LoadFloat(base, entity + 44),
                                          LoadFloat(base, entity + 48), false);
+      // The shop character in the hub (seller_hook.cpp), only in a run that has him; the first call without one tells it so.
+      static bool seller = false;
+      if (swapforcerecomp::SellerWanted() || seller) {
+        seller = swapforcerecomp::SellerWanted();
+        swapforcerecomp::SellerFrame(skylanders::dev::ArchiveLevel(), Load32(base, entity + 1032));
+      }
+      // +1032 is the player's number (sub_829A0F48 compares it with the players' list): 0 player 1, 1 player 2.
+      if (skylanders::PlayerPlacesWanted()) {
+        skylanders::NotePlayerPlace(Load32(base, entity + 1032), LoadFloat(base, entity + 40), LoadFloat(base, entity + 44),
+                                    LoadFloat(base, entity + 48) + kOverHead);
+      }
     }
   }
 #if defined(SKYLANDERS_DEVKIT)

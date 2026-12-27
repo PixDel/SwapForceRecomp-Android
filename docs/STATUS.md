@@ -8,7 +8,7 @@ Updated at the end of every session. Only record what a build actually did.
 |---|---|
 | Boot, menus, saves | work; logo movies skipped (`skip_intro`), opening movie optional (`skip_opening_movie`) |
 | Tutorial level | playable with controller or keyboard (`mnk_mode`); cutscenes and dialogue work |
-| Graphics | correct with the fast `render_target_path_d3d12 = "rtv"` (default in templates again) since `execute_unclipped_draw_vs_on_cpu` is on (app default); `"rov"` still works but is much slower; 4K works. The 3D scene renders at 1040x620 like on the Xbox 360, HUD at 1280x720; experimental `scene_size = "1280x720"` draws it natively (D3D12, sharper, about a fifth of the frame rate, tried in the hub). The game's own FXAA now works at the internal resolution (`fxaa_follow_resolution_scale`) |
+| Graphics | correct with the fast `render_target_path_d3d12 = "rtv"` (templates since 2026-12: `"auto"`, which is RTV except on Intel graphics older than Arc, where RTV draws wrong textures: Core of Light #240) since `execute_unclipped_draw_vs_on_cpu` is on (app default); `"rov"` still works but is much slower; 4K works. The 3D scene renders at 1040x620 like on the Xbox 360, HUD at 1280x720; experimental `scene_size = "1280x720"` draws it natively (D3D12, sharper, about a fifth of the frame rate, tried in the hub). The game's own FXAA now works at the internal resolution (`fxaa_follow_resolution_scale`) |
 | Audio | works (check the Windows output device). The game mixes 5.1: the narrator on the center, menu music partly on the rear channels, in the hub mostly the front pair (measured 2026-10-20 with a temporary per-channel peak log of the guest's 6-channel render frames). With Windows' output device set to 5.1 the SDK passes the six channels through, otherwise it folds them to stereo |
 | Language | English and German (`language`) |
 | Portal | emulated, driven by the portal menu (opens by itself when the game asks for a Skylander; Guide, Back+Start, hold Back, F6; with the button it fades in during the game's zoom-out), real USB incl. old PS3/Wii portals (fork `tsapZ/skylanders-portal`), `none`. Back+Y / F5 take the item off, L3+R3 / F9 open the player menu, player 2 leaves through Start > "Leave the game" |
@@ -661,8 +661,8 @@ launcher's achievements screen.
   Checked: in Woodburrow (town state 1) the log says the signpost is enabled, and the game runs on
   as before. The signpost is only there from town state 4 on; using it is not tested yet (no save
   that far here).
-- **HD textures:** F4 > Grafik > HD-Texturen switches a pack off and on (skylanders-portal
-  7c1d8c8). Every texture of the disc can be read with the SDK's dump names, so a pack needs no
+- **HD textures:** `hd_textures = false` in the settings file switches a pack off (skylanders-portal
+  7c1d8c8; the row in F4 went away again). Every texture of the disc can be read with the SDK's dump names, so a pack needs no
   playing (#62).
 - **Swapper builder redone** (skylanders-portal b2e7d07): two picture grids, tops above bottoms,
   one column per element, Y for a character's versions; on a swapper in "Recent" LB changes only
@@ -1182,3 +1182,135 @@ above and docs/roadmap.md.
 ## 2026-11-28: shared libraries
 
 - The portal menu next to a real swapper half; the trap light's log; Vulkan's card pick by kind.
+
+## 2026-11-29: shared libraries
+
+- All six: SDK fixes from upstream (fewer hitches while shaders build on D3D12, a crash with protected memory pages, XMA music loops, textures the game changed before they were watched) and controllers: the game hears when one comes or goes, and 'press A to join' takes any controller's A.
+
+## 2026-11-30: shared libraries
+
+- Soul Gem run: earlier games' starters stay free; Cheats pause achievements (option, on by default); the FPS display shows only the frame rate; a plain dcbz clears the whole 128-byte cache line, as on the console; the co-op network pad (harmless without the co-op add-on).
+
+## 2026-12-01: shared libraries
+
+- Faster on the CPU: the recompiled code no longer takes a global lock for every atomic operation; the hybrid portal logs every light command (Core of Light #153).
+
+## 2026-12-01: shared libraries
+
+- Frame rate details (min/avg/max) under the FPS display; data folders with non-English letters work from settings; fresh PGO profiles.
+
+## 2026-12-02: shared libraries
+
+- Soul Gem run: the Minis and Imaginators' Kaos start locked, every Imaginators Soul Gem frees its own Sensei; the Kaos element in the portal menu; Spyro's Adventure: Russian text import.
+
+## 2026-12-04: shared libraries
+
+- All six: less CPU use (a waiting game thread naps instead of spinning; PR #4's GPU thread changes).
+
+## 2026-12-05: shared libraries
+
+- Full gold for never-played figures (all six). SSA: player 3 plays and saves his own figure, with a HUD panel. TT: the Wii U trap light goes out with the voice. IM: Golden Arcade's duck game at 30 FPS.
+
+## 2026-12-05: shared libraries
+
+- Unreleased figures in Create where the game has their data (Giants, Swap Force, Trap Team, SuperChargers; Imaginators from your own files). SSA: players 1 and 2 can't leave player 3 behind. SDK: upstream memory race fix.
+
+## 2026-12-06: shared libraries
+
+- Spyro's Adventure's chase figures in Create; the log says why a figure file wasn't placed; a Trap Team portal's speaker no longer drops to the PC; player 3's ring in the world and a gather button (Spyro's Adventure); automatic button prompts follow the controller used last; button combinations pressed at once no longer reach the game.
+
+## 2026-12-07: shared libraries
+
+- a pch template change rebuilds in one build; the swapper details say how to switch halves; English upgrade text in Imaginators and SuperChargers after an English import; one-off figures known by a file's name; no red blocks in Imaginators' Creation menu at resolution scale 2
+
+## 2026-12-07: shared libraries
+
+- no game input while the name box is open; less CPU at a frame cap on Windows; the FPS and GPU wait lines for the whole run
+
+## 2026-12-08: shared libraries
+
+- player 3's own nickname; no portal check over the game's join screen
+
+## 2026-12-08: shared libraries
+
+- player 3 joins with A (SSA); Soul Gems for Core of Light
+
+## 2026-12-09: shared libraries
+
+- Soul Gems page in the game's achievements list
+
+## 2026-12-09: shared libraries
+
+- Menu tab rows fit inside the menu; clearer F4 labels
+
+## 2026-12-10: shared libraries
+
+- Trap Team minis as sidekicks; chase figures at level 5; real chase figures keep their name; the game's own icon; villain traps in the portal menu
+
+## 2026-12-11: shared libraries
+
+- Ended threads released (long sessions keep less), failed allocations logged
+
+## 2026-12-11: shared libraries
+
+- Linux builds start again (an ended thread joined once)
+
+## 2026-12-12: shared libraries
+
+- Native Vulkan (experimental) under Graphics interface
+
+## 2026-12-13: shared libraries
+
+- Native Vulkan faster readbacks; setups take /LANGUAGE=auto
+
+## 2026-12-13: shared libraries
+
+- Automatic render path (older Intel graphics draw right)
+
+## 2026-12-14: shared libraries
+
+- One copy of a game at a time (no second copy on the same saves)
+
+## 2026-12-16: shared libraries
+
+- Portal menu: a trap's list shows the villains you have caught first; the card stands for the trap put on last
+
+## 2026-12-17: shared libraries
+
+- Much faster on Intel graphics before Arc (Direct3D 12); the Vulkan presenter keeps its pipeline between frames; the Native renderer uses its images again; hiding games in the portal menu with a trap or item on the portal no longer crashes
+
+## 2026-12-17: shared libraries
+
+- The portal menu shows this game's own figure pictures again when several games are installed; the log says when the graphics driver was lost with every renderer
+
+## 2026-12-18: shared libraries
+
+- Settings tidied up: the everyday rows first, a new run asks first; Trap Team shows a trap's villain bigger; Imaginators shows 18 more variants with their own picture
+
+## 2026-12-21: shared libraries
+
+- After a skipped movie the next one plays in full; the log says when a save is made or could not be made
+
+## 2026-12-22: shared libraries
+
+- Online co-op: a friend's own figures show their own level and gold, and up to 1024 of them are listed
+
+## 2026-12-22: shared libraries
+
+- New look for the portal menu and the F4 menus; a swap wheel; left and right click attack; a magic item can be chosen when the game asks for a Skylander
+
+## 2026-12-23: shared libraries
+
+- Faster on Intel graphics, and a faster preset for laptops; the normal version of a Skylander on its card; marks for special toys; player 2 can leave the game again; better problem reports
+
+## 2026-12-23: shared libraries
+
+- The Nuzlocke run; Dragon's Peak's third star; dots for a Skylander's versions
+
+## 2026-12-24: shared libraries
+
+- The game as a still picture behind the portal menu, a fixed order in it, the settings menu in rows
+
+## 2026-12-25: shared libraries
+
+- No old picture data after a level's memory is used again, Show cheats at once, Performance for new installs at 1x

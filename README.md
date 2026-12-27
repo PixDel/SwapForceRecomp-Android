@@ -43,9 +43,18 @@ Removing the game later (its settings, last row) keeps your Skylanders, and its 
 
 ## Which disc
 
-The European Xbox 360 disc with English and German (PAL, title `415608E9`). Its SHA-256 is in
+| Disc | Languages | |
+|---|---|---|
+| Skylanders - Swap Force (Europe) (En,De) | English, German | the disc this port is made for |
+| Skylanders - Swap Force (Europe) (Es,It) | Spanish, Italian | same code: works |
+| Skylanders - Swap Force (Europe) (Fr,Nl) | French, Dutch | same code: works |
+| Skylanders - Swap Force (USA, Australia) (En,Fr) | English, French | same code: works |
+| Skylanders - Swap Force (Latin America) (En,Es,Pt) | English, Spanish, Portuguese | same code: works |
+| Skylanders - Swap Force (Russia) | Russian | another build (version 0.0.0.40): doesn't run |
+
+The port is made for the European English / German disc (PAL, title `415608E9`). Its SHA-256 is in
 [docs/game/default.xex.sha256](docs/game/default.xex.sha256); the setup, the game and the launcher
-check it. Another pressing with the same code (another language set, for example) works as well: they also compare the code part of the file ([docs/game/default.xex.code](docs/game/default.xex.code)). Other regions usually have other code and don't work yet.
+check it. Another pressing with the same code works as well: they also compare the code part of the file ([docs/game/default.xex.code](docs/game/default.xex.code)). The discs marked "same code" above were checked that way (their `default.xex`); a disc that isn't in the table and is refused is worth an issue.
 
 ## On Android
 
@@ -99,10 +108,14 @@ From tsapZ's project:
 - **[skylanders-portal](https://github.com/TheBiemGamer/skylanders-portal)** by TheBiemGamer
   provides the portal protocol, software and USB portal, overlay and figure catalog. Submodule,
   in a fork with the shared portal and settings menus on top; keeps its own license.
+- **[mitch030504](https://github.com/mitch030504)**: the native Vulkan renderer (*New Vulkan* in the settings),
+  added to the SDK in [this pull request](https://github.com/tsapZ/rexglue-sdk/pull/4), with our later changes on
+  top; also the Linux port.
 - **[morpheus284](https://github.com/morpheus284)**: the stone frame around the menus, cut from his Core of
   Light artwork, and the banner at the top, made from it (CC BY 4.0).
 - **[Laytonator2](https://github.com/Laytonator2)**: the PlayStation button prompts, drawn in the PS3's
   style (CC BY 4.0).
+- **[CassetteMan897](https://github.com/CassetteMan897)**: help with the title updates.
 - **[extract-xiso](https://github.com/XboxDev/extract-xiso)** is included (prebuilt, unmodified) in
   `installer/` to unpack an Xbox 360 ISO. It keeps its own license
   (`installer/extract-xiso.LICENSE.txt`).
