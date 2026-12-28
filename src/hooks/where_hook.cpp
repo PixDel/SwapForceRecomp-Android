@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <regex>
@@ -32,10 +33,12 @@
 
 #include "dev/where.h"
 #include "hooks/seller_hook.h"
+#include "hooks/gem_mark_hook.h"
 #include "portal_rex/player_places.h"
 #include "portal/vv_save.h"
 #include "portal_rex/portal_menu.h"
 #include "portal_rex/run_rules.h"
+#include "portal/save_stars.h"
 #include "portal_rex/soul_gems.h"
 
 namespace {
@@ -194,6 +197,8 @@ std::optional<std::vector<std::string>> GemsInSave(const std::filesystem::path&,
 
 namespace swapforcerecomp {
 
+std::string SoulGemAt(size_t place) { return place < kGemOrder.size() ? GemName(place) : std::string(); }
+
 void InstallWhere(const std::filesystem::path& user_data_root) {
   skylanders::dev::WatchLevelArchives(&LevelOfArchive);
   skylanders::WatchSoulGems(&SoulGemOf);
@@ -201,6 +206,8 @@ void InstallWhere(const std::filesystem::path& user_data_root) {
   skylanders::run::SetStoryLevels(kStoryLevels);
   // Core of Light's Soul Gem overview reads this file beside the SDK's achievements\ (CoL #214).
   skylanders::CacheSoulGems(user_data_root / "soul_gems" / "415608E9.txt", AllGems(), &GemsInSave);
+  // The stars of a run's levels come from the save (portal/save_stars.h).
+  skylanders::WatchStarSaves([](std::span<const uint8_t> slot) { return skylanders::portal::ZoneStars(slot, 1); });
   skylanders::WatchSoulGemSaves(&SlotFiles, &SaveFinds);
 }
 
@@ -231,6 +238,8 @@ constexpr float kOverHead = 150.0f;
 extern "C" void __imp__sub_82A4A828(PPCContext& __restrict ctx, uint8_t* base);
 
 REX_HOOK_RAW(sub_82A4A828) {
+  // Random Soul Gems (run_gem_random): the question mark in the gems (gem_mark_hook.cpp).
+  swapforcerecomp::GemMarkFrame(base);
   const uint32_t component = ctx.r3.u32;
   const uint32_t handle = GuestPointer(component) ? Load32(base, component + 12) : 0;
   if (GuestPointer(handle) && !(Load32(base, handle) & 0x03000000)) {
@@ -242,7 +251,7 @@ REX_HOOK_RAW(sub_82A4A828) {
       static bool seller = false;
       if (swapforcerecomp::SellerWanted() || seller) {
         seller = swapforcerecomp::SellerWanted();
-        swapforcerecomp::SellerFrame(skylanders::dev::ArchiveLevel(), Load32(base, entity + 1032));
+        swapforcerecomp::SellerFrame(ctx, base, skylanders::dev::ArchiveLevel(), Load32(base, entity + 1032));
       }
       // +1032 is the player's number (sub_829A0F48 compares it with the players' list): 0 player 1, 1 player 2.
       if (skylanders::PlayerPlacesWanted()) {
@@ -256,4 +265,55 @@ REX_HOOK_RAW(sub_82A4A828) {
   DevKitPlayerCheck(ctx, base);
 #endif
   __imp__sub_82A4A828(ctx, base);
+}
+
+// The same level once more, for what a run counts per level.
+//
+// sub_829C9528 (r3 the level manager, r4 the new map's path) is the one way to another map: "Restart" in the pause menu and
+// after everybody fell, a level's end and the way to the title all send the game's command "loadmap <path>" (sub_8298C628), whose
+// handler sub_82C33198 comes here through sub_829C95F0. The manager's +2552 is the loaded map's file id, which sub_829A5438
+// replaces in here, so the same id before and after is the same map (the game compares these ids itself). A respawn at a
+// checkpoint, a swap, a join and a fall load no map. Found 2026-12-26 from the callers of sub_829E6C68, where the game forgets
+// which toys were used. Only looks, before and after the game's own code.
+namespace {
+
+// "wildwoods/ww1/ww1" -> "ww1", in lower case.
+std::string LastPart(std::string_view map) {
+  const size_t cut = map.find_last_of("/\\");
+  std::string out(cut == std::string_view::npos ? map : map.substr(cut + 1));
+  for (char& c : out) {
+    if (c >= 'A' && c <= 'Z') c = char(c + 32);
+  }
+  return out;
+}
+
+// A map was loaded. Two loads count as a new start: the level's own map once more, and the main menu's (the title reports no
+// level, so the same level after it wouldn't be a new one by name). Not another map: the library sees a new level by its name.
+// A swap zone is a map of its own in the middle of a level, there and back, and is no new start.
+void NoteMapLoad(std::string_view map, bool same) {
+  const std::string name = LastPart(map);
+  if (name.empty()) return;
+  const std::string level = skylanders::dev::CurrentLevel();
+  REXLOG_INFO("Level start: map {} loaded{}, the level was {}", name, same ? " again" : "", level.empty() ? "none" : level);
+  if (name == "mainmenubackground") {
+    skylanders::dev::LevelStartedAgain("left for the title");
+  } else if (same && name == LastPart(level)) {
+    skylanders::dev::LevelStartedAgain("the same map once more");
+  }
+}
+
+}  // namespace
+
+extern "C" void __imp__sub_829C9528(PPCContext& __restrict ctx, uint8_t* base);
+
+REX_HOOK_RAW(sub_829C9528) {
+  const uint32_t manager = ctx.r3.u32;
+  std::string map;
+  if (ctx.r4.u32) {
+    const char* text = reinterpret_cast<const char*>(base + ctx.r4.u32);
+    map.assign(text, strnlen(text, 128));  // the game's own buffer for it has 128
+  }
+  const uint32_t before = Load32(base, manager + 2552);
+  __imp__sub_829C9528(ctx, base);
+  NoteMapLoad(map, before != 0 && Load32(base, manager + 2552) == before);
 }
