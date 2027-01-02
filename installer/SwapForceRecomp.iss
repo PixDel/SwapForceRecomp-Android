@@ -1,5 +1,5 @@
 #define MyAppName "Swap Force Recompiled"
-#define MyAppVersion "0.12.0-beta.3"
+#define MyAppVersion "0.12.0-beta.5"
 #define MyAppExeName "swapforcerecompiled.exe"
 
 [Setup]

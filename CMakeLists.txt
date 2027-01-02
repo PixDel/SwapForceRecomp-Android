@@ -65,6 +65,7 @@ set(SWAPFORCERECOMP_SOURCES
     src/game/ui_icon.cpp
     src/hooks/difficulty_hook.cpp
     src/hooks/gpu_wait_hook.cpp
+    src/hooks/effect_places_hook.cpp
     src/hooks/intro_skip_hook.cpp
     src/hooks/god_mode_hook.cpp
     src/hooks/gem_mark_hook.cpp
